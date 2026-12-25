@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spinning Peonies</title>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:#14101a;color:#f3c6dc;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,Consolas,monospace}
+pre{margin:0;font-size:min(2.1vw,14px);line-height:1.2;white-space:pre;overflow:hidden}
+p{font-size:13px;opacity:.8;margin:6px 0}
+.msg{font-size:17px;opacity:1;color:#ff8ec7}
+</style>
+</head>
+<body>
+<pre id="art" aria-label="Animated ASCII bouquet of spinning pink and white peonies"></pre>
+<p>~ pink &amp; white peonies ~</p>
+<script>
+const W=74,H=32,CX=37,CY=14,RAMP=".:-=+*o%#@";
+const FLOWERS=[[0,5.2,0,4.2,0]];
+[[5,4.4,3.4,3.6],[7,7.6,0.8,3.4]].forEach(([n,rad,y,r],ring)=>{
+  for(let k=0;k<n;k++){const a=2*Math.PI*k/n+ring*0.45;
+    FLOWERS.push([rad*Math.cos(a),y,rad*Math.sin(a),r,(k+ring)%2]);}
+});
+const LEAVES=[];
+for(let k=0;k<8;k++){const a=2*Math.PI*k/8+0.2;LEAVES.push([9*Math.cos(a),-2.6,9*Math.sin(a),2]);}
+const BASE=[0,-12,0],PINK=[162,205,211,218],WHITE=[224,231,255,253];
+
+function hex(n){
+  if(n>=232){const g=8+10*(n-232);return "rgb("+g+","+g+","+g+")";}
+  n-=16;const L=[0,95,135,175,215,255];
+  return "rgb("+L[Math.floor(n/36)]+","+L[Math.floor(n/6)%6]+","+L[n%6]+")";
+}
+function project(x,y,z,a){
+  const xr=x*Math.cos(a)+z*Math.sin(a),zr=-x*Math.sin(a)+z*Math.cos(a),s=1+zr*0.04;
+  return [CX+xr*s*2,CY-y*s,zr,s];
+}
+let buf;
+function put(x,y,ch,c){if(x>=0&&x<W&&y>=0&&y<H)buf[y][x]=[ch,c];}
+function line(x0,y0,x1,y1,c){
+  const dx=x1-x0,dy=y1-y0,steps=Math.floor(Math.max(Math.abs(dx),Math.abs(dy)))+1;
+  const ch=Math.abs(dx)<Math.abs(dy)*0.5?"|":(dx*dy>0?"\\":"/");
+  for(let i=0;i<=steps;i++){const t=i/steps;put(Math.round(x0+dx*t),Math.round(y0+dy*t),ch,c);}
+}
+function flower(sx,sy,rr,style,spin){
+  const pal=style===0?PINK:WHITE,rows=Math.floor(rr)+1;
+  for(let row=-rows;row<=rows;row++)for(let col=-2*rows;col<=2*rows;col++){
+    const nx=(col/2)/rr,ny=row/rr,d=Math.hypot(nx,ny);
+    if(d>1)continue;
+    const X=Math.round(sx)+col,Y=Math.round(sy)+row;
+    if(d<0.1){put(X,Y,"*",220);continue;}
+    const a=Math.atan2(ny,nx)+spin,layer=d*3.4,ring=Math.floor(layer);
+    const wave=Math.sin(a*(5+ring)+ring*1.7)*0.5+0.5;
+    const b=0.55*(layer-ring)+0.45*wave;
+    let c=pal[Math.min(ring,3)];
+    if(d>0.9)c=style===0?175:250;
+    put(X,Y,RAMP[Math.min(Math.floor(b*RAMP.length),RAMP.length-1)],c);
+  }
+}
+function leaf(sx,sy,rr){
+  const rows=Math.floor(rr)+1;
+  for(let row=-rows;row<=rows;row++)for(let col=-2*rows;col<=2*rows;col++)
+    if(Math.hypot((col/2)/rr,row/rr)<=1)put(Math.round(sx)+col,Math.round(sy)+row,row>=0?"v":"^",34);
+}
+function render(ang){
+  buf=Array.from({length:H},()=>Array.from({length:W},()=>[" ",null]));
+  const [bx,by]=project(...BASE,ang);
+  FLOWERS.forEach(([x,y,z,r])=>{const [sx,sy]=project(x,y-r*0.4,z,ang);line(sx,sy,bx,by,28);});
+  const ry=Math.round(CY+7.8);
+  "=<@>=".split("").forEach((ch,i)=>put(CX-2+i,ry,ch,205));
+  put(CX-2,ry+1,"/",205);put(CX+2,ry+1,"\\",205);
+  "\\|/".split("").forEach((ch,i)=>put(CX-1+i,Math.round(by),ch,28));
+  const items=[];
+  LEAVES.forEach(([x,y,z,r])=>{const [sx,sy,zr,s]=project(x,y,z,ang);items.push([zr-100,0,sx,sy,r*s,0]);});
+  FLOWERS.forEach(([x,y,z,r,st])=>{const [sx,sy,zr,s]=project(x,y,z,ang);items.push([zr,1,sx,sy,r*s,st]);});
+  items.sort((a,b)=>a[0]-b[0]);
+  items.forEach(([,k,sx,sy,rr,st])=>k?flower(sx,sy,rr,st,ang*0.6):leaf(sx,sy,rr));
+  const esc={"<":"&lt;",">":"&gt;","&":"&amp;"};
+  return buf.map(row=>{
+    let out="",cur="__";
+    for(const [ch,c] of row){
+      if(c!==cur){if(cur!=="__"&&cur!==null)out+="</span>";if(c!==null)out+='<span style="color:'+hex(c)+'">';cur=c;}
+      out+=esc[ch]||ch;
+    }
+    if(cur!=="__"&&cur!==null)out+="</span>";
+    return out;
+  }).join("\n");
+}
+const pre=document.getElementById("art");
+let ang=0,last=0;
+function tick(t){
+  if(t-last>50){pre.innerHTML=render(ang);ang+=0.07;last=t;}
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
